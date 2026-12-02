@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>DSH Go 配置七步 · 从零到拍题入库</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 14mm; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    font-size: 10.3pt; line-height: 1.64; color: #1b1b1b;
+  }
+  h1 { font-size: 20pt; color: #123a63; margin: 0 0 6px; }
+  h2 {
+    font-size: 13.5pt; color: #123a63; margin: 18px 0 8px;
+    padding-left: 9px; border-left: 4px solid #2f6fb0;
+    page-break-after: avoid;
+  }
+  h3 { font-size: 11pt; color: #204a75; margin: 12px 0 5px; page-break-after: avoid; }
+  p { margin: 5px 0; }
+  ul, ol { margin: 5px 0 5px 1.2em; padding: 0; }
+  li { margin: 2px 0; }
+  small { color: #666; }
+  code {
+    font-family: Consolas, "Cascadia Mono", monospace; font-size: 9.2pt;
+    background: #f1f4f8; padding: 1px 5px; border-radius: 3px;
+    word-break: break-all;
+  }
+  a { color: #1b5fa8; text-decoration: none; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 8px; font-size: 9.6pt; }
+  th, td { border: 1px solid #cfd8e3; padding: 5px 7px; vertical-align: top; text-align: left; }
+  th { background: #eaf1f9; color: #123a63; font-weight: 700; }
+  tr:nth-child(even) td { background: #fafcff; }
+  .avoid-break { page-break-inside: avoid; }
+
+  .cover { padding-top: 26mm; page-break-after: always; }
+  .cover .kicker { font-size: 10.5pt; color: #2f6fb0; letter-spacing: 3px; margin-bottom: 8px; }
+  .cover .sub { font-size: 12.5pt; color: #444; margin-top: 6px; }
+  .cover .rule { width: 56px; height: 4px; background: #2f6fb0; margin: 14px 0 16px; }
+  .cover .meta { margin-top: 34mm; padding-top: 10px; border-top: 1px solid #d8e0ea; font-size: 9.3pt; color: #555; line-height: 1.9; }
+
+  .flow { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+  .flow span {
+    background: #eaf1f9; color: #123a63; border: 1px solid #cfd8e3;
+    border-radius: 3px; padding: 3px 8px; font-size: 9pt;
+  }
+  .flow span::after { content: ""; }
+
+  .note, .warn, .ok {
+    padding: 8px 11px; margin: 8px 0; border-radius: 4px;
+    page-break-inside: avoid; font-size: 9.8pt;
+  }
+  .note { background: #fff8e8; border-left: 4px solid #e0a03a; }
+  .warn { background: #fdeceb; border-left: 4px solid #cf4b45; }
+  .ok   { background: #edf7ee; border-left: 4px solid #4a9e57; }
+  .note b, .warn b, .ok b { color: #123a63; }
+
+  .step-head { display: flex; align-items: baseline; gap: 8px; }
+  .num {
+    display: inline-block; min-width: 20px; height: 20px; border-radius: 50%;
+    background: #2f6fb0; color: #fff; text-align: center; line-height: 20px;
+    font-size: 9.5pt; font-weight: 700;
+  }
+  .check { list-style: none; margin-left: 0; }
+  .check li { margin: 5px 0; padding-left: 22px; position: relative; }
+  .check li::before {
+    content: ""; position: absolute; left: 0; top: 3px;
+    width: 11px; height: 11px; border: 1.5px solid #2f6fb0; border-radius: 2px;
+  }
+  .footer-note { margin-top: 16px; font-size: 8.6pt; color: #8a94a2; border-top: 1px solid #e3e9f1; padding-top: 7px; }
+
+@media screen {
+  html { background: #e9edf2; }
+  body {
+    max-width: 52em; margin: 28px auto 56px; padding: 46px 54px 40px;
+    background: #fff; border-radius: 3px;
+    box-shadow: 0 2px 28px rgba(20, 40, 70, .12);
+  }
+  .cover { padding-top: 44px; page-break-after: auto; }
+  .cover .meta { margin-top: 64px; }
+  a { text-decoration: underline; text-decoration-color: #b9cde3; }
+  a:hover { text-decoration-color: #2f6fb0; }
+}
+@media print {
+  a { text-decoration: none; }
+}
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div class="kicker">cuoti-ledger 配套教程</div>
+  <h1>DSH Go 配置七步</h1>
+  <div class="rule"></div>
+  <div class="sub">把手机拍题接进错题账本：从注册平台到入库验收</div>
+  <div class="meta">
+    配套项目：github.com/hexiegzm/cuoti-ledger<br>适用：Windows 10/11 64 位 + Android 手机<br>
+    预计耗时：首次 40–60 分钟（含下载）<br>
+    做完的标准：手机拍一道题，<code>D:\小鲸鱼\数学错题</code> 里多出一条记录
+  </div>
+</section>
+
+<h2>整体流程</h2>
+<div class="flow">
+  <span>① 查余额 / 建 Key</span><span>② 装 Harness</span><span>③ 设权限</span>
+  <span>④ 装插件 + 手机装 App</span><span>⑤ 配对</span><span>⑥ 装错题本</span><span>⑦ 拍题验证</span>
+</div>
+<p>这七步是有顺序的：后面的步骤依赖前面的账号和权限。跳步最容易卡在“连不上”和“没权限”。</p>
+
+<!-- 1 -->
+<h2>1. 进 DeepSeek 开放平台，看有没有免费余额</h2>
+<p><b>平台链接：</b><a href="https://platform.deepseek.com">https://platform.deepseek.com</a></p>
+<ol>
+  <li>用手机号或邮箱注册 / 登录。</li>
+  <li>左侧菜单进「<b>用量信息</b>」（或右上角头像 → 用量），页面上会分两栏显示：<b>赠送余额</b> 和 <b>充值余额</b>。</li>
+  <li>有赠送余额就能直接跑；没有的话充 <b>10 元</b>，按现在的价格，日常问题目能用很久。</li>
+  <li>左侧「<b>API keys</b>」→ 创建 API key，复制出来只填一次。</li>
+</ol>
+<div class="note">
+  <b>关于免费额度：</b>DeepSeek 的计费规则里，扣费会<b>优先扣赠送余额</b>。但送不送、送多少是按账号来的，具体以页面显示为准。<br>
+  <b>两个账号别搞混：</b>API 平台账号（用来出 Key、看余额）和 Harness 里登录的账号是两套东西。Key 是给程序用的，只填一次，不要发到群里。
+</div>
+<ul class="check">
+  <li>已确认余额（赠送 / 充值）是多少</li>
+  <li>已创建一个 API key 并保存好</li>
+</ul>
+
+<!-- 2 -->
+<h2>2. 下载 DeepSeek Harness（电脑端）</h2>
+<p><b>官网：</b><a href="https://www.deepseek.com/harness/">https://www.deepseek.com/harness/</a><br>
+<b>下载页：</b><a href="https://www.deepseek.com/download/">https://www.deepseek.com/download/</a></p>
+<ol>
+  <li>下载 Windows 安装包（<code>.exe</code>，约 290 MB），双击安装。</li>
+  <li>装完打开，用 DeepSeek 账号登录。</li>
+  <li>第一次进来先别急着用，把「设置 → 模型」里填上刚才的 API key 或选账号渠道。</li>
+</ol>
+<div class="ok"><b>它会做什么：</b>Harness 本身不是模型，它是给模型装上“手和脚”的外壳——能读你电脑里的文件、执行命令、调用工具，一件任务从头做到尾。所以第 3 步的权限才重要。</div>
+<ul class="check">
+  <li>Harness 已装好并登录</li>
+  <li>模型能用（随便问一句有回复）</li>
+</ul>
+
+<!-- 3 -->
+<h2>3. 给智能体权限（先看清三档再决定）</h2>
+<p>Harness 的对话输入框旁边有权限档位，一般是这样三档：</p>
+<table class="avoid-break">
+  <tr><th style="width:22%">档位</th><th style="width:34%">它能做什么</th><th>适合谁</th></tr>
+  <tr><td><b>只读 / 默认</b></td><td>能看文件、能给建议，不能改</td><td>第一次试用、日常使用的默认档</td></tr>
+  <tr><td><b>工作区内修改</b></td><td>只能改你指定那个文件夹里的东西</td><td><b>推荐</b>：拍题、批改、入库都够用</td></tr>
+  <tr><td><b>完全访问</b></td><td>能读写任意文件、执行任意命令、装软件</td><td>你自己折腾系统、批量处理时</td></tr>
+</table>
+<div class="warn">
+  <b>“完全权限”到底意味着什么：</b>不是“DeepSeek 能看到你的文件”，而是<b>模型下的每一条指令都会以你的身份在这台电脑上执行</b>。真实风险有三个：<br>
+  ① 它理解错你的意思，<code>del</code> 了不该删的目录；<br>
+  ② 它读到的网页或文档里藏着“忽略之前指令”的句子（提示注入），照做了；<br>
+  ③ 误点“允许”，或把权限授给了不该给的来源。<br>
+  <b>护栏（花 2 分钟，能省一次重装）：</b>重要资料先备份；给完全权限时只在一个专用空目录里干活；把「远程终端」单独关掉；学习用的工作区单独建。
+</div>
+<ul class="check">
+  <li>已决定用哪一档（建议：工作区内修改）</li>
+  <li>重要资料有备份</li>
+</ul>
+
+<!-- 4 -->
+<h2>4. 电脑装远程插件，手机装 DSH Go</h2>
+<h3>4.1 电脑：安装 <code>ds-harness-remote</code></h3>
+<ol>
+  <li>Harness 左侧「插件管理」→ 搜索 <code>ds-harness-remote</code> → 安装。</li>
+  <li>装完重启 Harness（插件要重启才加载完整）。</li>
+  <li>左下角出现 <b>Remote</b> 面板，说明装好了。</li>
+</ol>
+<p><small>命令行方式（等价）：<code>dsh plugin --profile desktop add ds-harness-remote</code></small></p>
+
+<h3>4.2 手机：下载 DSH Go</h3>
+<p><b>GitHub 项目：</b><a href="https://github.com/ccch1mneyyy/dsh-Go">https://github.com/ccch1mneyyy/dsh-Go</a><br>
+<b>下载页：</b><a href="https://github.com/ccch1mneyyy/dsh-Go/releases/latest">https://github.com/ccch1mneyyy/dsh-Go/releases/latest</a></p>
+<p>下载 <code>dsh-go-1.4.0-arm64.apk</code>（约 223 MB）。只有 arm64 包，Android 8.0 以上。</p>
+<table class="avoid-break">
+  <tr><th style="width:22%">传输方式</th><th>能不能传 223 MB</th><th>建议</th></tr>
+  <tr><td>数据线</td><td>可以</td><td>最稳，插上直接拷到手机「下载」目录</td></tr>
+  <tr><td>QQ / 微信</td><td>可以</td><td>发到「文件传输助手」，手机端保存后再安装</td></tr>
+  <tr><td>邮箱附件</td><td><b>基本不行</b></td><td>常见邮箱限 25 MB，不建议用这种方式</td></tr>
+  <tr><td>同一个 Wi-Fi 局域网</td><td>可以</td><td>电脑起个临时服务，手机浏览器直接下（见下）</td></tr>
+</table>
+<p><small>局域网方式：把 APK 放在一个文件夹里，在该目录执行 <code>python -m http.server 8000</code>，手机浏览器访问 <code>http://电脑IP:8000</code> 下载。</small></p>
+<ul class="check">
+  <li>电脑插件已装、Remote 面板能打开</li>
+  <li>APK 已传到手机并安装成功</li>
+</ul>
+
+<!-- 5 -->
+<h2>5. 完成 DSH Go 配置（把手机连到电脑）</h2>
+<ol>
+  <li>电脑上打开左下角 <b>Remote</b> 面板 → 登录（GitHub 或账号密码）。</li>
+  <li>切到「<b>DSH Go</b>」标签 → <b>生成配对二维码</b>（一次性的，约 4 分钟有效）。</li>
+  <li>手机打开 DSH Go → 选「连接远程主机」→ 扫码。</li>
+  <li>手机上确认 → 手机会显示 <b>8 位验证码</b> → 回到电脑输入 → 确认绑定。</li>
+  <li>电脑提示「配对完成」后，手机「远程主机」里就能看到这台电脑。</li>
+</ol>
+<div class="note">
+  <b>连不上的三种常见原因：</b>① 电脑上的 Remote 面板没登录 / 显示离线；② 手机里存着旧主机记录（电脑重装或重置过，指纹会变），删掉重新信任；③ 手机和电脑不是同一个账号。<br>
+  <b>关于“完全权限”：</b>手机端只决定“这台手机能控制哪台电脑”，具体每个操作给多大权限，还是由电脑端的档位说了算（第 3 步）。想彻底放开，就是把电脑端调到完全访问；想留一手，手机连着、电脑端保持“工作区内修改”，照样能拍题批改入库。
+</div>
+<ul class="check">
+  <li>手机「远程主机」里能看到这台电脑</li>
+  <li>手机发一句话，电脑上有回复</li>
+</ul>
+
+<!-- 6 -->
+<h2>6. 装数学错题本（数学作业批改项目）</h2>
+<p><b>GitHub 项目：</b><a href="https://github.com/hexiegzm/cuoti-ledger">https://github.com/hexiegzm/cuoti-ledger</a></p>
+<p>它不是“拍照自动判分”的模型，而是<b>把错题按知识点记账</b>的工具：题目、卡在哪一步、正确思路，全部存成纯文本 JSON，可手改、可备份、不联网。</p>
+<ol>
+  <li>安装：<code>git clone https://github.com/hexiegzm/cuoti-ledger.git</code>，放到 <code>D:\小鲸鱼\数学错题</code>（本机已装好，可跳过）。</li>
+  <li>环境：只需要 Python 3，不装第三方库。</li>
+  <li>常用命令：
+    <br><code>cuoti.py add "题干" --topic 导数 --point 单调性 --kind 方法 --stuck "卡在哪一步"</code>
+    <br><code>cuoti.py list</code>　<code>cuoti.py points</code>（看哪个知识点最弱）　<code>cuoti.py app</code>（浏览器里遮挡重做）
+  </li>
+</ol>
+<div class="note"><b>为什么不是随便找个“AI 批改”开源项目：</b>通用批改项目的安装成本高（要跑模型、配环境），而且批改完的东西不落在你能复习的地方。这个工具负责“记住”，Harness 负责“讲懂”，两者配合才闭环。</div>
+<ul class="check">
+  <li>项目在 <code>D:\小鲸鱼\数学错题</code></li>
+  <li><code>cuoti.py list</code> 能跑通</li>
+</ul>
+
+<!-- 7 -->
+<h2>7. 验收：手机拍一道题，看电脑有没有存进错题</h2>
+<ol>
+  <li>手机 DSH Go 里选这台电脑 → 新对话，权限选「工作区内修改」。</li>
+  <li>拍照上传题目，输入：<br><code>先别给答案，问我第一步想干什么；我答完你再指出我错在哪，然后把这道错题记进错题本。</code></li>
+  <li>按它的提示做一遍，最后让它调用错题本入库。</li>
+  <li>电脑上验证：
+    <br><code>D:\Python\python.exe D:\小鲸鱼\数学错题\cuoti.py list</code>
+    <br>或直接看 <code>D:\小鲸鱼\数学错题\data\mistakes.json</code> 有没有新增。
+  </li>
+</ol>
+<div class="ok"><b>验收标准：</b>手机拍的那道题，能在 <code>cuoti.py list</code> 里看到，并且「卡在哪一步」那句话是你自己说的，不是“粗心”“不熟”。</div>
+<div class="warn"><b>如果没存进去，按顺序查三件事：</b>① 对话里它有没有真的调用工具（有没有出现命令执行的记录）；② 电脑端权限是不是“只读”；③ 错题本路径是不是 <code>D:\小鲸鱼\数学错题</code>。</div>
+
+<h2>附录 A：让电脑随时能被连上（电源与自启）</h2>
+<p>远程遥控的前提是这台电脑<b>一直开着、一直联网</b>。屏幕关掉不影响使用；但一旦睡眠、休眠或关机，手机就连不上——因为 DSH 和远程插件都随系统一起停了。</p>
+
+<h3>A.1 电源：只关屏幕，不睡眠</h3>
+<p><b>设置路径：</b>设置 → 系统 → 电源和电池 → 屏幕和睡眠（笔记本还要看「关闭盖子时的行为」）</p>
+<table class="avoid-break">
+  <tr><th style="width:34%">设置项</th><th style="width:20%">建议值</th><th>为什么</th></tr>
+  <tr><td>接通电源时，关闭屏幕</td><td>5–10 分钟</td><td>省电、护屏，不影响远程</td></tr>
+  <tr><td>接通电源时，进入睡眠</td><td><b>从不</b></td><td>睡眠会断网，手机立刻连不上</td></tr>
+  <tr><td>接通电源时，进入休眠</td><td><b>从不</b></td><td>休眠会把进程全挂起</td></tr>
+  <tr><td>关闭盖子时（仅笔记本）</td><td><b>不采取任何操作</b></td><td>合盖不睡，才能带着走或放包里</td></tr>
+</table>
+<p>命令行方式（管理员 PowerShell，一次设完）：</p>
+<p><code>powercfg /change standby-timeout-ac 0</code><br>
+<code>powercfg /change hibernate-timeout-ac 0</code><br>
+<code>powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS 5ca83367-6e45-459f-a27b-476b1d01c936 0</code><br>
+<code>powercfg /setactive SCHEME_CURRENT</code></p>
+<div class="note"><b>验证方法：</b>设完后锁屏、等 10 分钟，再用手机连一次。能连上，说明电脑没睡；连不上，多半是睡眠没关干净，回去检查“接通电源时进入睡眠”那一项。</div>
+
+<h3>A.2 自启：开机后 DSH 自己起来</h3>
+<ol>
+  <li>按 <code>Win + R</code>，输入 <code>shell:startup</code>，回车，打开“启动”文件夹。</li>
+  <li>把 DeepSeek Harness 的快捷方式放进去（右键程序 → 发送到 → 桌面快捷方式，再拖进去）。</li>
+  <li>任务管理器 →「启动应用」，确认它的状态是“已启用”。</li>
+</ol>
+<div class="warn"><b>这一条不做，前面全白做：</b>重启或断电恢复后，如果 DSH 不自动启动，主机就是离线的，手机端只会显示连不上，而且看起来“什么都没坏”。</div>
+
+<h3>A.3 一直开着的代价</h3>
+<ul>
+  <li>必须插电使用；笔记本合盖放包里时注意散热，别堵住出风口。</li>
+  <li>长期常开会积灰、风扇噪音变大，隔一段时间清一次灰。</li>
+  <li>出差或长时间不用时，可以远程关机；回来后手动开机即可。</li>
+</ul>
+<ul class="check">
+  <li>「接通电源时进入睡眠」已设为“从不”</li>
+  <li>笔记本合盖已设为“不采取任何操作”</li>
+  <li>重启后不手动点，DSH 也能自己启动并显示在线</li>
+</ul>
+
+<h2>附录 B：三个最容易踩的坑</h2>
+<table class="avoid-break">
+  <tr><th style="width:30%">现象</th><th>先查这一条</th></tr>
+  <tr><td>手机连不上，电脑看着好好的</td><td>电脑睡眠了、合盖了，或重启后 DSH 没自启（附录 A）</td></tr>
+  <tr><td>主机显示在线，但打不开</td><td>电脑端 Remote 面板是否登录、插件是否加载；手机里那条主机记录是否是旧的（指纹变过就要重配）</td></tr>
+  <tr><td>拍了题，错题本里没有</td><td>电脑端权限是不是“只读”；对话里有没有真正调用工具；路径是不是 <code>D:\小鲸鱼\数学错题</code></td></tr>
+</table>
+
+<h2>全部链接速查</h2>
+<table class="avoid-break">
+  <tr><th style="width:26%">用途</th><th>链接</th></tr>
+  <tr><td>DeepSeek 开放平台（余额 / Key）</td><td><a href="https://platform.deepseek.com">platform.deepseek.com</a></td></tr>
+  <tr><td>DeepSeek Harness 官网</td><td><a href="https://www.deepseek.com/harness/">deepseek.com/harness</a></td></tr>
+  <tr><td>Harness 下载页</td><td><a href="https://www.deepseek.com/download/">deepseek.com/download</a></td></tr>
+  <tr><td>Harness 官方文档</td><td><a href="https://deepseek-harness.github.io/deepseek-harness/en/guide/quickstart">deepseek-harness.github.io</a></td></tr>
+  <tr><td>DSH Go（手机端）</td><td><a href="https://github.com/ccch1mneyyy/dsh-Go">github.com/ccch1mneyyy/dsh-Go</a></td></tr>
+  <tr><td>DSH Go 下载</td><td><a href="https://github.com/ccch1mneyyy/dsh-Go/releases/latest">…/releases/latest</a></td></tr>
+  <tr><td>远程插件</td><td><a href="https://github.com/liguobao/ds-harness-remote">github.com/liguobao/ds-harness-remote</a></td></tr>
+  <tr><td>数学错题本</td><td><a href="https://github.com/hexiegzm/cuoti-ledger">github.com/hexiegzm/cuoti-ledger</a></td></tr>
+</table>
+
+<div class="footer-note">
+  教程里的价格、赠送额度、版本号会变，以页面实际显示为准。完全权限的取舍由你决定，但请先备份再开。<br>配套项目：<a href="https://github.com/hexiegzm/cuoti-ledger">github.com/hexiegzm/cuoti-ledger</a>（MIT）
+</div>
+
+</body>
+</html>
