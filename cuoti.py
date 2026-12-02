@@ -196,6 +196,42 @@ def one_line(s: str) -> str:
     return re.sub(r"\s+", " ", s or "").strip()
 
 
+# 全角 ASCII → 半角；全角空格 → 半角空格。只用于比较/显示，不改存档。
+_WIDTH_MAP = {0x3000: 0x20}
+_WIDTH_MAP.update({c: c - 0xFEE0 for c in range(0xFF01, 0xFF5F)})
+
+
+def norm_width(s: str) -> str:
+    return (s or "").translate(_WIDTH_MAP)
+
+
+def point_key(s: str) -> str:
+    """知识点归一化键：宽度、多余空白、首尾标点、大小写都不敏感。
+
+    统计只认这个键，所以「等价无穷小」「等价无穷小 」「等价无穷小。」算同一个；
+    「等价无穷小」和「等价无穷小替换」仍然是两个（那是真的不同，交给 merge-points 处理）。
+    """
+    return norm_width(one_line(s)).strip(" \t.,;:，。；：、·").casefold()
+
+
+def _canonical_points(points, data: dict) -> list[str]:
+    """新记录尽量复用账本里已有的写法，避免同义写法越积越多。"""
+    known: dict[str, str] = {}
+    for p in data.get("problems") or []:
+        for x in p.get("points") or []:
+            known.setdefault(point_key(x), one_line(x))
+    out: list[str] = []
+    seen: set[str] = set()
+    for x in points or []:
+        label = one_line(x) or "未分类"
+        k = point_key(label) or "未分类"
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(known.get(k, label))
+    return out
+
+
 # ---------------------------------------------------------------- 数据读写
 
 def _blank() -> dict:
@@ -298,6 +334,7 @@ def upsert(data: dict, rec: dict) -> tuple[dict, bool]:
     text = one_line(rec.get("problem"))
     if not text:
         raise SystemExit("题干不能为空")
+    rec = {**rec, "points": _canonical_points(rec.get("points") or [], data)}
     for p in data["problems"]:
         if one_line(p.get("problem")).casefold() == text.casefold():
             _merge(p, rec)
@@ -331,8 +368,11 @@ def _merge(dst: dict, rec: dict) -> list[str]:
             dst[k] = rec[k]
             changed.append(k)
     pts = dst.setdefault("points", [])
+    have = {point_key(x) for x in pts}
     for pt in rec.get("points") or []:
-        if pt not in pts:
+        k = point_key(pt)
+        if k not in have:
+            have.add(k)
             pts.append(pt)
             changed.append("points")
     if "未分类" in pts and len(pts) > 1:
@@ -348,11 +388,22 @@ def _merge(dst: dict, rec: dict) -> list[str]:
 # ---------------------------------------------------------------- 统计
 
 def point_stats(data: dict) -> dict:
-    """知识点 → 未搞懂数 / 总数 / 最近一次 / 题号。"""
+    """知识点 → 未搞懂数 / 总数 / 最近一次 / 题号。
+
+    按归一化键（point_key）合并：同一知识点的全半角、多余空白、首尾标点、大小写差异
+    都算同一个。value 里的 label 是全库第一次出现的写法，用来显示。
+    """
     st: dict[str, dict] = {}
     for p in data["problems"]:
-        for pt in (p.get("points") or ["未分类"]):
-            d = st.setdefault(pt, {"total": 0, "open": 0, "last": "", "ids": []})
+        for raw in (p.get("points") or ["未分类"]):
+            label = one_line(raw) or "未分类"
+            key = point_key(label) or "未分类"
+            d = st.get(key)
+            if d is None:
+                d = st[key] = {"label": label, "key": key, "variants": [],
+                               "total": 0, "open": 0, "last": "", "ids": []}
+            if label != d["label"] and label not in d["variants"]:
+                d["variants"].append(label)
             d["total"] += 1
             if not p.get("solved"):
                 d["open"] += 1
@@ -361,9 +412,53 @@ def point_stats(data: dict) -> dict:
     return st
 
 
+def _edit_distance(a: str, b: str, limit: int = 2) -> int:
+    """带早停的编辑距离；超过 limit 直接返回 limit + 1。"""
+    if abs(len(a) - len(b)) > limit:
+        return limit + 1
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        best = i
+        for j, cb in enumerate(b, 1):
+            v = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (0 if ca == cb else 1))
+            cur.append(v)
+            if v < best:
+                best = v
+        if best > limit:
+            return limit + 1
+        prev = cur
+    return prev[-1]
+
+
+def similar_point_pairs(data: dict, limit: int = 8) -> list[tuple[dict, dict, str]]:
+    """疑似同一个知识点的两两候选（只报不改）：包含关系，或只差 1–2 个字。"""
+    entries = [d for d in point_stats(data).values() if d["key"] != "未分类"]
+    entries.sort(key=lambda d: (-d["open"], -d["total"], d["label"]))
+    pairs: list[tuple[dict, dict, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for i, a in enumerate(entries):
+        for b in entries[i + 1:]:
+            ka, kb = a["key"], b["key"]
+            short, long_ = (ka, kb) if len(ka) <= len(kb) else (kb, ka)
+            if len(short) >= 2 and short in long_:
+                why = "包含"
+            elif _edit_distance(ka, kb) <= 2:
+                why = "差 1–2 个字"
+            else:
+                continue
+            pair = tuple(sorted((ka, kb)))
+            if pair in seen:
+                continue
+            seen.add(pair)
+            pairs.append((a, b, why))
+    pairs.sort(key=lambda t: (-(t[0]["open"] + t[1]["open"]), -(t[0]["total"] + t[1]["total"])))
+    return pairs[:limit]
+
+
 def weak_points(data: dict) -> list[tuple[str, dict]]:
     """SPEC §8：未搞懂多的在前，其次总数多的，再次最近错的在前。"""
-    items = list(point_stats(data).items())
+    items = [(d["label"], d) for d in point_stats(data).values()]
     items.sort(key=lambda kv: (
         -kv[1]["open"], -kv[1]["total"], _neg_date(kv[1]["last"]), kv[0],
     ))
@@ -384,10 +479,10 @@ def topic_rank(topic: str) -> tuple[int, str]:
 def sort_study(items: list[dict], weak: dict) -> list[dict]:
     """反复错的知识点先出现：先按知识点未搞懂数降序，再按日期降序（稳定排序两趟）。
 
-    weak: 知识点 → 未搞懂题数。
+    weak: 归一化知识点键 → 未搞懂题数。
     """
     def w(p: dict) -> int:
-        return max([weak.get(pt, 0) for pt in (p.get("points") or [])] or [0])
+        return max([weak.get(point_key(pt), 0) for pt in (p.get("points") or [])] or [0])
 
     out = sorted(items, key=lambda p: (p.get("first_seen") or "", p.get("id") or ""), reverse=True)
     out.sort(key=lambda p: -w(p))
@@ -579,13 +674,66 @@ def cmd_points(args) -> int:
         return 0
     print(f"{pad('知识点', 24)}{pad('没搞懂', 9)}{pad('总数', 6)}{pad('最近', 12)}题号")
     print("─" * 92)
-    for pt, d in items:
+    for _, d in items:
         flag = " ← 反复错" if d["open"] >= 2 else ""
-        print(f"{pad(cut(pt, 24), 24)}{pad(str(d['open']), 9)}{pad(str(d['total']), 6)}"
+        print(f"{pad(cut(d['label'], 24), 24)}{pad(str(d['open']), 9)}{pad(str(d['total']), 6)}"
               f"{pad(d['last'] or '—', 12)}{cut('、'.join(d['ids']), 30)}{flag}")
     total_open = sum(1 for p in data["problems"] if not p.get("solved"))
     print(f"\n{len(items)} 个知识点还没搞懂（共 {total_open} 道题）。"
           f"「反复错」= 同一知识点下有 2 道以上还没搞懂。")
+    dups = similar_point_pairs(data)
+    if dups:
+        print("\n疑似同一个知识点（写法不同会被算成两行，建议合并）：")
+        for a, b, why in dups:
+            print(f"  {cut(a['label'], 20)}  ⇄  {cut(b['label'], 20)}"
+                  f"  （{why}；没搞懂 {a['open']} / {b['open']}）")
+        print('  合并：cuoti.py merge-points "旧写法" "保留的写法"')
+    return 0
+
+
+def cmd_merge_points(args) -> int:
+    data = load()
+    old_key = point_key(args.old)
+    new_label = one_line(args.new)
+    if not old_key or old_key == "未分类":
+        print("不能合并「未分类」或空知识点", file=sys.stderr)
+        return 2
+    if not new_label:
+        print("保留的写法不能为空", file=sys.stderr)
+        return 2
+    hits = [p for p in data["problems"]
+            if any(point_key(x) == old_key for x in (p.get("points") or []))]
+    if not hits:
+        if point_key(new_label) in point_stats(data):
+            print("没有需要改的（可能已经合并过）。")
+            return 0
+        print(f"没有找到知识点：{args.old}", file=sys.stderr)
+        return 1
+    names = sorted({one_line(x) for p in hits for x in (p.get("points") or []) if point_key(x) == old_key})
+    if args.dry_run:
+        print(f"（预演）会把 {len(hits)} 道题里的「{' / '.join(names)}」改成「{new_label}」")
+        return 0
+    changed = 0
+    for p in hits:
+        out: list[str] = []
+        seen: set[str] = set()
+        for x in (p.get("points") or []):
+            label = new_label if point_key(x) == old_key else one_line(x)
+            k = point_key(label) or "未分类"
+            if k in seen:
+                continue
+            seen.add(k)
+            out.append(label)
+        if "未分类" in out and len(out) > 1:
+            out = [x for x in out if x != "未分类"]
+        if out != (p.get("points") or []):
+            p["points"] = out
+            changed += 1
+    if not changed:
+        print("没有需要改的（可能已经合并过）。")
+        return 0
+    save(data)
+    print(f"已合并：{args.old} → {new_label}，改了 {changed} 道题。")
     return 0
 
 
@@ -938,7 +1086,7 @@ def week_ordinal(data: dict, monday: date) -> int:
 def _week_stats(data: dict, monday: date) -> dict:
     sunday = monday + timedelta(days=6)
     ps = data["problems"]
-    weak = {k: v["open"] for k, v in point_stats(data).items()}
+    weak = {d["key"]: d["open"] for d in point_stats(data).values()}
 
     def desc(items):
         return sorted(items, key=lambda p: (p.get("first_seen") or "", p.get("id") or ""), reverse=True)
@@ -1400,6 +1548,11 @@ def cmd_doctor(args) -> int:
         latex = [p for p in ps if _latex_warn(p.get("problem")) or _latex_warn(p.get("fix"))]
         if latex:
             add("warn", "LaTeX 痕迹", f"{len(latex)} 道题里有 LaTeX（见 SPEC §11），报告里不会渲染")
+        dups = similar_point_pairs(data)
+        if dups:
+            a, b, why = dups[0]
+            add("warn", "疑似重复知识点",
+                f"{len(dups)} 组（如 {a['label']} / {b['label']}，{why}）—— cuoti.py points 查看，merge-points 合并")
     except Exception as exc:
         add("bad", "读取账本", f"失败：{exc}")
 
@@ -1633,6 +1786,12 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("points", help="按知识点统计（薄弱优先）")
     s.add_argument("--all", action="store_true", help="连已经搞懂的也算进来")
     s.set_defaults(func=cmd_points)
+
+    s = sub.add_parser("merge-points", help="把写岔的知识点并成一个")
+    s.add_argument("old", help="要合并掉的写法（归一化后匹配）")
+    s.add_argument("new", help="保留的写法")
+    s.add_argument("--dry-run", action="store_true", help="只预演，不改账本")
+    s.set_defaults(func=cmd_merge_points)
 
     sub.add_parser("stats", help="概览").set_defaults(func=cmd_stats)
     sub.add_parser("weeks", help="按周统计").set_defaults(func=cmd_weeks)

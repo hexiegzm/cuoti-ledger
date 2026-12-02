@@ -97,9 +97,18 @@ class PointStatsTest(unittest.TestCase):
 
     def test_counts(self):
         st = cuoti.point_stats(self.build())
-        self.assertEqual(st["等价无穷小"], {"total": 3, "open": 3, "last": "2026-11-21",
-                                         "ids": st["等价无穷小"]["ids"]})
-        self.assertEqual(len(st["等价无穷小"]["ids"]), 3)
+        d = st["等价无穷小"]
+        self.assertEqual((d["total"], d["open"], d["last"]), (3, 3, "2026-11-21"))
+        self.assertEqual(len(d["ids"]), 3)
+        self.assertEqual(d["label"], "等价无穷小")
+
+    def test_counts_merges_variants(self):
+        data = {"version": 1, "problems": []}
+        cuoti.upsert(data, rec("题A", points=["等价无穷小"], first_seen="2026-11-18"))
+        cuoti.upsert(data, rec("题B", points=["等价无穷小 "], first_seen="2026-11-19"))
+        st = cuoti.point_stats(data)
+        self.assertEqual(len(st), 1)
+        self.assertEqual(st["等价无穷小"]["total"], 2)
 
     def test_weak_points_puts_repeated_first(self):
         weak = cuoti.weak_points(self.build())
@@ -114,7 +123,7 @@ class PointStatsTest(unittest.TestCase):
 
     def test_sort_study_repeats_first(self):
         data = self.build()
-        weak = {k: v["open"] for k, v in cuoti.point_stats(data).items()}
+        weak = {d["key"]: d["open"] for d in cuoti.point_stats(data).values()}
         order = [p["problem"] for p in cuoti.sort_study(data["problems"], weak)]
         self.assertEqual(order[0], "题C")             # 最新且在重复知识点上
         self.assertEqual(order[-1], "题D")            # 只有它一个知识点
